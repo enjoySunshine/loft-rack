@@ -901,6 +901,20 @@ declare class Contact {
      */
     isTouching(): boolean;
     /**
+     * Apply a fixture-level threshold one-way gate (the "loft rack" rule).
+     *
+     * When one of the two fixtures carries an `oneWayThreshold`, the contact is
+     * disabled while the *other* body's center is strictly below the threshold
+     * in world Y. Once that center reaches the threshold the contact stays
+     * enabled and the gate fixture supports the body. This runs at the same
+     * point as a `pre-solve` contact callback (after the manifold is evaluated
+     * and before the solver consumes the enabled flag), so the result is
+     * identical to installing the rule through `world.on("pre-solve")`.
+     *
+     * @internal
+     */
+    applyOneWayThresholdGate(): void;
+    /**
      * Get the next contact in the world's contact list.
      */
     getNext(): Contact | null;
@@ -1935,6 +1949,45 @@ interface FixtureOpt {
      * Collision category bit or bits that this fixture accept for collision.
      */
     filterMaskBits?: number;
+    /**
+     * World-space Y threshold of a threshold one-way platform (a "loft rack"
+     * shelf). When a finite number is set, contacts between this fixture and
+     * another body are suppressed while the other body's center is strictly
+     * below the threshold; once the center reaches the threshold (or rises
+     * above it) the contact is solved normally and this fixture supports the
+     * body. Use `null`/`undefined` (the default) for an ordinary solid
+     * surface. The value is serialized with the fixture so the gate survives
+     * a world ledger round-trip.
+     */
+    oneWayThreshold?: number | null;
+    /** Alias for {@link FixtureOpt.oneWayThreshold}. */
+    oneWayThresholdY?: number | null;
+    /** Alias for {@link FixtureOpt.oneWayThreshold}; the center-height gate in Y. */
+    oneWayY?: number | null;
+    /** Alias for {@link FixtureOpt.oneWayThreshold}. */
+    oneWayTopY?: number | null;
+    /** Alias for {@link FixtureOpt.oneWayThreshold}; the platform top height. */
+    oneWayTop?: number | null;
+    /** Alias for {@link FixtureOpt.oneWayThreshold}. */
+    oneWayHeight?: number | null;
+    /** Alias for {@link FixtureOpt.oneWayThreshold}. */
+    thresholdY?: number | null;
+    /** Alias for {@link FixtureOpt.oneWayThreshold}. */
+    platformTopY?: number | null;
+    /** Alias for {@link FixtureOpt.oneWayThreshold}; the height below which the surface passes through. */
+    passThroughY?: number | null;
+    /** Alias for {@link FixtureOpt.oneWayThreshold} using one-sided-platform wording. */
+    oneSidedY?: number | null;
+    /**
+     * Enable the threshold one-way gate using this fixture's own geometric top
+     * surface (in world coordinates) as the threshold. Ignored when any
+     * explicit threshold value alias is provided.
+     */
+    oneWay?: boolean;
+    /** Alias for {@link FixtureOpt.oneWay}. */
+    oneWayPlatform?: boolean;
+    /** Alias for {@link FixtureOpt.oneWay}. */
+    oneSided?: boolean;
     /** Styling for dev-tools. */
     style?: Style;
 }
@@ -1967,6 +2020,8 @@ declare class Fixture {
     /** @internal */ m_filterGroupIndex: number;
     /** @internal */ m_filterCategoryBits: number;
     /** @internal */ m_filterMaskBits: number;
+    /** @internal Effective world-Y threshold of the threshold one-way gate; null disables the gate. */
+    m_oneWayThreshold: number | null;
     /** @internal */ m_shape: Shape;
     /** @internal */ m_next: Fixture | null;
     /** @internal */ m_proxies: FixtureProxy[];
@@ -2050,6 +2105,49 @@ declare class Fixture {
      * existing contacts.
      */
     setRestitution(restitution: number): void;
+    /**
+     * Get the world-Y threshold of this fixture's threshold one-way gate.
+     * Returns `null` when the fixture is an ordinary solid surface.
+     */
+    getOneWayThreshold(): number | null;
+    /**
+     * The world-Y threshold of the threshold one-way gate, or `null` when the
+     * gate is disabled. Assigning a finite number enables the gate; assigning
+     * `null` (or a non-finite value) disables it.
+     */
+    get oneWayThreshold(): number | null;
+    set oneWayThreshold(value: number | null);
+    /**
+     * Set the world-Y threshold of the threshold one-way gate. While a
+     * contacting body's center is below `thresholdY` the fixture does not block
+     * it; at or above the threshold the contact is solved normally. Pass `null`
+     * to turn the gate off.
+     */
+    setOneWayThreshold(thresholdY: number | null): void;
+    /** Whether this fixture acts as a threshold one-way platform. */
+    isOneWay(): boolean;
+    /**
+     * Enable or disable the threshold one-way gate. Enabling without an
+     * explicit threshold uses the fixture's current geometric top surface in
+     * world coordinates as the threshold.
+     */
+    setOneWay(enabled: boolean): void;
+    /** Alias for {@link Fixture.getOneWayThreshold}. */
+    getOneWayY(): number | null;
+    /** Alias for {@link Fixture.setOneWayThreshold}. */
+    setOneWayY(thresholdY: number | null): void;
+    /** Alias for {@link Fixture.getOneWayThreshold}. */
+    getThresholdY(): number | null;
+    /** Alias for {@link Fixture.setOneWayThreshold}. */
+    setThresholdY(thresholdY: number | null): void;
+    /** Alias for {@link Fixture.getOneWayThreshold}. */
+    getPassThroughY(): number | null;
+    /** Alias for {@link Fixture.setOneWayThreshold}. */
+    setPassThroughY(thresholdY: number | null): void;
+    /** Alias for {@link Fixture.getOneWayThreshold} using platform-top wording. */
+    getOneWayTop(): number | null;
+    /** Alias for {@link Fixture.setOneWayThreshold} using platform-top wording. */
+    setOneWayTop(topY: number | null): void;
     /**
      * Test a point in world coordinates for containment in this fixture.
      */

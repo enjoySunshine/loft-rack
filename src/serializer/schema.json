@@ -62,6 +62,21 @@
       "properties": {
         "friction": { "type": "number" },
         "restitution": { "type": "number" },
+        "oneWayThreshold": {
+          "anyOf": [{ "type": "number" }, { "type": "null" }]
+        },
+        "oneWayThresholdY": { "type": "number" },
+        "oneWayY": { "type": "number" },
+        "oneWayTopY": { "type": "number" },
+        "oneWayTop": { "type": "number" },
+        "oneWayHeight": { "type": "number" },
+        "thresholdY": { "type": "number" },
+        "platformTopY": { "type": "number" },
+        "passThroughY": { "type": "number" },
+        "oneSidedY": { "type": "number" },
+        "oneWay": { "type": "boolean" },
+        "oneWayPlatform": { "type": "boolean" },
+        "oneSided": { "type": "boolean" },
         "density": { "type": "number" },
         "isSensor": { "type": "boolean" },
         "filterGroupIndex": { "type": "number" },
@@ -101,15 +116,18 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "type": { "type": "string", "enum": [
-          "distance-joint",
-          "friction-joint",
-          "motor-joint",
-          "prismatic-joint",
-          "revolute-joint",
-          "weld-joint",
-          "wheel-joint"
-        ] },
+        "type": {
+          "type": "string",
+          "enum": [
+            "distance-joint",
+            "friction-joint",
+            "motor-joint",
+            "prismatic-joint",
+            "revolute-joint",
+            "weld-joint",
+            "wheel-joint"
+          ]
+        },
         "bodyA": { "$ref": "#Ref" },
         "bodyB": { "$ref": "#Ref" },
         "collideConnected": { "type": "boolean" },

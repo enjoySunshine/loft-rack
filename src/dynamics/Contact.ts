@@ -400,6 +400,45 @@ export class Contact {
   }
 
   /**
+   * Apply a fixture-level threshold one-way gate (the "loft rack" rule).
+   *
+   * When one of the two fixtures carries an `oneWayThreshold`, the contact is
+   * disabled while the *other* body's center is strictly below the threshold
+   * in world Y. Once that center reaches the threshold the contact stays
+   * enabled and the gate fixture supports the body. This runs at the same
+   * point as a `pre-solve` contact callback (after the manifold is evaluated
+   * and before the solver consumes the enabled flag), so the result is
+   * identical to installing the rule through `world.on("pre-solve")`.
+   *
+   * @internal
+   */
+  applyOneWayThresholdGate(): void {
+    const fixtureA = this.m_fixtureA;
+    const fixtureB = this.m_fixtureB;
+
+    let gate: Fixture | null = null;
+    if (fixtureA !== null && fixtureA.m_oneWayThreshold !== null) {
+      gate = fixtureA;
+    } else if (fixtureB !== null && fixtureB.m_oneWayThreshold !== null) {
+      gate = fixtureB;
+    }
+    if (gate === null) {
+      return;
+    }
+
+    const threshold = gate.m_oneWayThreshold as number;
+    const other = gate === fixtureA ? fixtureB : fixtureA;
+    const otherBody = other === null ? null : other.m_body;
+    if (otherBody === null || otherBody === undefined) {
+      return;
+    }
+
+    if (otherBody.getPosition().y < threshold) {
+      this.m_enabledFlag = false;
+    }
+  }
+
+  /**
    * Get the next contact in the world's contact list.
    */
   getNext(): Contact | null {
@@ -605,6 +644,12 @@ export class Contact {
 
     if (wasTouching && !touching && hasListener) {
       listener.endContact(this);
+    }
+
+    // Built-in threshold one-way platform gate. Runs at the same stage as a
+    // user pre-solve callback; user callbacks may still re-enable a contact.
+    if (!sensor && touching) {
+      this.applyOneWayThresholdGate();
     }
 
     if (!sensor && touching && hasListener && oldManifold) {

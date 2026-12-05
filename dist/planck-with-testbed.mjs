@@ -153,7 +153,7 @@ math.isPowerOfTwo = isPowerOfTwo;
 math.mod = mod;
 math.clamp = clamp;
 math.random = random$1;
-var math_abs$9 = Math.abs;
+var math_abs$a = Math.abs;
 var math_sqrt$5 = Math.sqrt;
 var math_max$8 = Math.max;
 var math_min$8 = Math.min;
@@ -437,7 +437,7 @@ var Vec2 = (
       return Vec22.neo(-v3.x, -v3.y);
     };
     Vec22.abs = function(v3) {
-      return Vec22.neo(math_abs$9(v3.x), math_abs$9(v3.y));
+      return Vec22.neo(math_abs$a(v3.x), math_abs$a(v3.y));
     };
     Vec22.mid = function(v3, w2) {
       return Vec22.neo((v3.x + w2.x) * 0.5, (v3.y + w2.y) * 0.5);
@@ -977,7 +977,7 @@ var Pool = (
     return Pool2;
   })()
 );
-var math_abs$8 = Math.abs;
+var math_abs$9 = Math.abs;
 var math_max$6 = Math.max;
 var TreeNode = (
   /** @class */
@@ -1356,7 +1356,7 @@ var DynamicTree = (
         if (node.height <= 1) {
           continue;
         }
-        var balance = math_abs$8(node.child2.height - node.child1.height);
+        var balance = math_abs$9(node.child2.height - node.child1.height);
         maxBalance = math_max$6(maxBalance, balance);
       }
       this.iteratorPool.release(it);
@@ -1470,7 +1470,7 @@ var DynamicTree = (
         }
         var c2 = node.aabb.getCenter();
         var h2 = node.aabb.getExtents();
-        var separation = math_abs$8(Vec2.dot(v3, Vec2.sub(p1, c2))) - Vec2.dot(abs_v, h2);
+        var separation = math_abs$9(Vec2.dot(v3, Vec2.sub(p1, c2))) - Vec2.dot(abs_v, h2);
         if (separation > 0) {
           continue;
         }
@@ -2221,6 +2221,56 @@ var FixtureDefDefault = {
   filterCategoryBits: 1,
   filterMaskBits: 65535
 };
+var ONE_WAY_THRESHOLD_KEYS = [
+  "oneWayThreshold",
+  "oneWayThresholdY",
+  "oneWayY",
+  "oneWayTopY",
+  "oneWayTop",
+  "oneWayHeight",
+  "thresholdY",
+  "platformTopY",
+  "passThroughY",
+  "oneSidedY"
+];
+function readOneWayThresholdDef(def) {
+  var data = def;
+  for (var _i = 0, ONE_WAY_THRESHOLD_KEYS_1 = ONE_WAY_THRESHOLD_KEYS; _i < ONE_WAY_THRESHOLD_KEYS_1.length; _i++) {
+    var key = ONE_WAY_THRESHOLD_KEYS_1[_i];
+    var value = data[key];
+    if (typeof value === "number" && Number.isFinite(value)) {
+      return value;
+    }
+  }
+  return null;
+}
+function computeFixtureTopY(body, shape) {
+  var polygon = shape;
+  if (typeof polygon.m_count === "number" && Array.isArray(polygon.m_vertices) && polygon.m_count > 0) {
+    var worldVertex = vec2(0, 0);
+    var topY = Number.NEGATIVE_INFINITY;
+    for (var i2 = 0; i2 < polygon.m_count; i2++) {
+      transformVec2$1(worldVertex, body.m_xf, polygon.m_vertices[i2]);
+      if (worldVertex.y > topY) {
+        topY = worldVertex.y;
+      }
+    }
+    return Number.isFinite(topY) ? topY : null;
+  }
+  var aabb = new AABB();
+  shape.computeAABB(aabb, body.m_xf, 0);
+  return aabb.upperBound.y;
+}
+function resolveOneWayThreshold(def, body, shape) {
+  var explicit = readOneWayThresholdDef(def);
+  if (explicit !== null) {
+    return explicit;
+  }
+  if (def.oneWay === true || def.oneWayPlatform === true || def.oneSided === true) {
+    return shape === null ? null : computeFixtureTopY(body, shape);
+  }
+  return null;
+}
 var FixtureProxy = (
   /** @class */
   /* @__PURE__ */ (function() {
@@ -2254,6 +2304,7 @@ var Fixture = (
       this.m_filterCategoryBits = def.filterCategoryBits;
       this.m_filterMaskBits = def.filterMaskBits;
       this.m_shape = shape;
+      this.m_oneWayThreshold = resolveOneWayThreshold(def, body, shape);
       this.m_next = null;
       this.m_proxies = [];
       this.m_proxyCount = 0;
@@ -2284,6 +2335,7 @@ var Fixture = (
       return {
         friction: this.m_friction,
         restitution: this.m_restitution,
+        oneWayThreshold: this.m_oneWayThreshold,
         density: this.m_density,
         isSensor: this.m_isSensor,
         filterGroupIndex: this.m_filterGroupIndex,
@@ -2341,6 +2393,64 @@ var Fixture = (
     };
     Fixture2.prototype.setRestitution = function(restitution) {
       this.m_restitution = restitution;
+    };
+    Fixture2.prototype.getOneWayThreshold = function() {
+      return this.m_oneWayThreshold;
+    };
+    Object.defineProperty(Fixture2.prototype, "oneWayThreshold", {
+      /**
+       * The world-Y threshold of the threshold one-way gate, or `null` when the
+       * gate is disabled. Assigning a finite number enables the gate; assigning
+       * `null` (or a non-finite value) disables it.
+       */
+      get: function() {
+        return this.m_oneWayThreshold;
+      },
+      set: function(value) {
+        this.setOneWayThreshold(value);
+      },
+      enumerable: false,
+      configurable: true
+    });
+    Fixture2.prototype.setOneWayThreshold = function(thresholdY) {
+      this.m_oneWayThreshold = typeof thresholdY === "number" && Number.isFinite(thresholdY) ? thresholdY : null;
+    };
+    Fixture2.prototype.isOneWay = function() {
+      return this.m_oneWayThreshold !== null;
+    };
+    Fixture2.prototype.setOneWay = function(enabled) {
+      var _a2;
+      if (enabled) {
+        if (this.m_oneWayThreshold === null) {
+          this.m_oneWayThreshold = (_a2 = computeFixtureTopY(this.m_body, this.m_shape)) !== null && _a2 !== void 0 ? _a2 : 0;
+        }
+      } else {
+        this.m_oneWayThreshold = null;
+      }
+    };
+    Fixture2.prototype.getOneWayY = function() {
+      return this.getOneWayThreshold();
+    };
+    Fixture2.prototype.setOneWayY = function(thresholdY) {
+      this.setOneWayThreshold(thresholdY);
+    };
+    Fixture2.prototype.getThresholdY = function() {
+      return this.getOneWayThreshold();
+    };
+    Fixture2.prototype.setThresholdY = function(thresholdY) {
+      this.setOneWayThreshold(thresholdY);
+    };
+    Fixture2.prototype.getPassThroughY = function() {
+      return this.getOneWayThreshold();
+    };
+    Fixture2.prototype.setPassThroughY = function(thresholdY) {
+      this.setOneWayThreshold(thresholdY);
+    };
+    Fixture2.prototype.getOneWayTop = function() {
+      return this.getOneWayThreshold();
+    };
+    Fixture2.prototype.setOneWayTop = function(topY) {
+      this.setOneWayThreshold(topY);
     };
     Fixture2.prototype.testPoint = function(p2) {
       return this.m_shape.testPoint(this.m_body.getTransform(), p2);
@@ -3269,7 +3379,7 @@ var Distance = function(output2, cache2, input2) {
       plusScaleVec2(output2.pointA, rA2, normal$4);
       minusScaleVec2(output2.pointB, rB2, normal$4);
     } else {
-      var p2 = subVec2(temp$5, output2.pointA, output2.pointB);
+      var p2 = combine2Vec2(temp$5, 0.5, output2.pointA, 0.5, output2.pointB);
       copyVec2(output2.pointA, p2);
       copyVec2(output2.pointB, p2);
       output2.distance = 0;
@@ -3773,7 +3883,7 @@ var ShapeCast = function(output2, input2) {
   output2.iterations = iter;
   return true;
 };
-var math_abs$7 = Math.abs;
+var math_abs$8 = Math.abs;
 var math_max$3 = Math.max;
 var TOIInput = (
   /** @class */
@@ -3921,7 +4031,7 @@ var TimeOfImpact = function(output2, input2) {
         ++rootIterCount;
         ++stats.toiRootIters;
         var s3 = separationFunction.evaluate(t3);
-        if (math_abs$7(s3 - target) < tolerance) {
+        if (math_abs$8(s3 - target) < tolerance) {
           t2 = t3;
           break;
         }
@@ -4108,7 +4218,7 @@ var SeparationFunction = (
 var separationFunction = new SeparationFunction();
 TimeOfImpact.Input = TOIInput;
 TimeOfImpact.Output = TOIOutput;
-var math_abs$6 = Math.abs;
+var math_abs$7 = Math.abs;
 var math_sqrt$3 = Math.sqrt;
 var math_min$5 = Math.min;
 var TimeStep = (
@@ -4361,7 +4471,7 @@ var Solver = (
         }
         var rotation2 = h2 * w2;
         if (rotation2 * rotation2 > SettingsInternal.maxRotationSquared) {
-          var ratio = SettingsInternal.maxRotation / math_abs$6(rotation2);
+          var ratio = SettingsInternal.maxRotation / math_abs$7(rotation2);
           w2 *= ratio;
         }
         plusScaleVec2(c$1, h2, v$1);
@@ -4652,7 +4762,7 @@ var Solver = (
         }
         var rotation2 = h2 * w2;
         if (rotation2 * rotation2 > SettingsInternal.maxRotationSquared) {
-          var ratio = SettingsInternal.maxRotation / math_abs$6(rotation2);
+          var ratio = SettingsInternal.maxRotation / math_abs$7(rotation2);
           w2 *= ratio;
         }
         plusScaleVec2(c$1, h2, v$1);
@@ -5354,6 +5464,28 @@ var Contact = (
     Contact2.prototype.isTouching = function() {
       return this.m_touchingFlag;
     };
+    Contact2.prototype.applyOneWayThresholdGate = function() {
+      var fixtureA = this.m_fixtureA;
+      var fixtureB = this.m_fixtureB;
+      var gate = null;
+      if (fixtureA !== null && fixtureA.m_oneWayThreshold !== null) {
+        gate = fixtureA;
+      } else if (fixtureB !== null && fixtureB.m_oneWayThreshold !== null) {
+        gate = fixtureB;
+      }
+      if (gate === null) {
+        return;
+      }
+      var threshold = gate.m_oneWayThreshold;
+      var other = gate === fixtureA ? fixtureB : fixtureA;
+      var otherBody = other === null ? null : other.m_body;
+      if (otherBody === null || otherBody === void 0) {
+        return;
+      }
+      if (otherBody.getPosition().y < threshold) {
+        this.m_enabledFlag = false;
+      }
+    };
     Contact2.prototype.getNext = function() {
       return this.m_next;
     };
@@ -5466,6 +5598,9 @@ var Contact = (
       }
       if (wasTouching && !touching && hasListener) {
         listener.endContact(this);
+      }
+      if (!sensor && touching) {
+        this.applyOneWayThresholdGate();
       }
       if (!sensor && touching && hasListener && oldManifold) {
         listener.preSolve(this, oldManifold);
@@ -7012,6 +7147,7 @@ var ChainShape = (
 );
 var math_max$1 = Math.max;
 var math_min$3 = Math.min;
+var math_abs$6 = Math.abs;
 var temp$1 = vec2(0, 0);
 var e$1 = vec2(0, 0);
 var e1$1 = vec2(0, 0);
@@ -7129,10 +7265,11 @@ var PolygonShape = (
           var r2 = Vec2.sub(ps[ie2], ps[hull[m2]]);
           var v3 = Vec2.sub(ps[j2], ps[hull[m2]]);
           var c2 = Vec2.crossVec2Vec2(r2, v3);
-          if (c2 < 0) {
+          var tolerance = EPSILON * r2.length() * v3.length();
+          if (c2 < -tolerance) {
             ie2 = j2;
           }
-          if (c2 === 0 && v3.lengthSquared() > r2.lengthSquared()) {
+          if (math_abs$6(c2) <= tolerance && v3.lengthSquared() > r2.lengthSquared()) {
             ie2 = j2;
           }
         }
@@ -12343,7 +12480,7 @@ function selectJoint(joint) {
 /**
  * Polymatic v0.3.1
  * @copyright Copyright 2026 Ali Shakiba
- * @license Licensed under the MIT (MIT)
+ * @license Licensed under the MIT (https://github.com/piqnt/polymatic/blob/main/LICENSE.md)
  */
 class EventType {
   static create(name) {

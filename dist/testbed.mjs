@@ -583,7 +583,7 @@ function selectJoint(joint) {
 /**
  * Polymatic v0.3.1
  * @copyright Copyright 2026 Ali Shakiba
- * @license Licensed under the MIT (MIT)
+ * @license Licensed under the MIT (https://github.com/piqnt/polymatic/blob/main/LICENSE.md)
  */
 class EventType {
   static create(name) {
